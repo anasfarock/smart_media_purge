@@ -62,3 +62,5 @@ void main() {
     expect(out.assignment[3]! < 0, isTrue); // new cluster
   });
 }
+
+// ---- Modules 4-6 -----------------------------------------------------------

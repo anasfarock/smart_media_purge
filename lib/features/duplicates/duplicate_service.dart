@@ -8,6 +8,8 @@ import 'package:photo_manager/photo_manager.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../core/app_services.dart';
+import '../../core/power/power_policy.dart';
+import '../../core/utils/blur_detector.dart';
 import '../../core/utils/perceptual_hash.dart';
 import '../../core/utils/vector_math.dart';
 import 'duplicate_models.dart';
@@ -49,7 +51,7 @@ class DuplicateService {
         byId[a.id] = a;
         if (!identical(fp, old)) await _save(fp);
       }
-      if (i % 8 == 0) await Future<void>.delayed(Duration.zero);
+      if (i % 8 == 0 && !await _s.power.pace()) throw PowerLowException();
     }
 
     // ---- Phase 2: exact duplicates (SHA-256, only for equal-size files) -------
@@ -148,6 +150,7 @@ class DuplicateService {
     final modified = a.modifiedDateSecond ?? 0;
     if (cached != null &&
         cached.modified == modified &&
+        cached.sharpness != null &&
         (cached.embedding != null) == _s.imageEmbedder.isReady) {
       return cached;
     }
@@ -159,8 +162,11 @@ class DuplicateService {
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return null;
 
+    final blur = BlurDetector.analyse(decoded);
     return MediaFingerprint(
       assetId: a.id,
+      sharpness: blur.sharpness,
+      motion: blur.motionRatio,
       modified: modified,
       sizeBytes: size,
       width: a.width,

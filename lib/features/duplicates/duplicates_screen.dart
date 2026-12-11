@@ -3,6 +3,7 @@ import 'package:photo_manager/photo_manager.dart';
 import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_services.dart';
 import '../../core/format.dart';
 import 'duplicate_controller.dart';
 import 'duplicate_models.dart';
@@ -214,6 +215,7 @@ class _Tile extends StatelessWidget {
     final c = context.watch<DuplicateController>();
     final cs = Theme.of(context).colorScheme;
     final marked = c.selected.contains(item.asset.id);
+    final blurThreshold = context.read<AppServices>().settings.blurThreshold;
     return GestureDetector(
       onTap: () {
         if (!c.toggle(group, item.asset.id)) {
@@ -258,6 +260,21 @@ class _Tile extends StatelessWidget {
                         child: Text('BEST',
                             style: TextStyle(
                                 color: cs.onPrimary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  if (item.isBlurry(blurThreshold))
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                            color: cs.error, borderRadius: BorderRadius.circular(6)),
+                        child: Text(item.hasMotionBlur ? 'MOTION' : 'BLURRY',
+                            style: TextStyle(
+                                color: cs.onError,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold)),
                       ),

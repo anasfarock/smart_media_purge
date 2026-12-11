@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:photo_manager/photo_manager.dart';
@@ -15,6 +16,8 @@ class MediaFingerprint {
     required this.dhash,
     this.sha256,
     this.embedding,
+    this.sharpness,
+    this.motion,
   });
 
   final String assetId;
@@ -27,6 +30,10 @@ class MediaFingerprint {
   String? sha256;
   final Float32List? embedding;
 
+  /// Laplacian variance (higher = sharper) and motion-blur ratio; see BlurDetector.
+  final double? sharpness;
+  final double? motion;
+
   Map<String, Object?> toMap() => {
         'asset_id': assetId,
         'modified': modified,
@@ -37,6 +44,8 @@ class MediaFingerprint {
         'sha256': sha256,
         'dhash': dhash,
         'embedding': embedding == null ? null : VectorMath.toBytes(embedding!),
+        'sharpness': sharpness,
+        'motion': motion,
       };
 
   factory MediaFingerprint.fromMap(Map<String, Object?> m) {
@@ -51,6 +60,8 @@ class MediaFingerprint {
       sha256: m['sha256'] as String?,
       dhash: m['dhash'] as int,
       embedding: blob == null ? null : VectorMath.fromBytes(blob),
+      sharpness: (m['sharpness'] as num?)?.toDouble(),
+      motion: (m['motion'] as num?)?.toDouble(),
     );
   }
 }
@@ -65,8 +76,17 @@ class DuplicateItem {
   String get description =>
       '${fp.width}x${fp.height} - ${(fp.width * fp.height / 1e6).toStringAsFixed(1)} MP';
 
-  /// Higher quality first; tie-break on larger file, then older (likely the original).
+  bool isBlurry(double threshold) => (fp.sharpness ?? double.infinity) < threshold;
+  bool get hasMotionBlur => (fp.motion ?? 1) >= 2.5 && (fp.sharpness ?? 1e9) < 200;
+
+  /// Sharpest first (when clearly different, >15%), then higher quality,
+  /// then larger file, then older (likely the original).
   static int rank(DuplicateItem a, DuplicateItem b) {
+    final sa = a.fp.sharpness, sb = b.fp.sharpness;
+    if (sa != null && sb != null) {
+      final hi = math.max(sa, sb), lo = math.min(sa, sb);
+      if (hi > lo * 1.15) return sb.compareTo(sa);
+    }
     final q = b.quality.compareTo(a.quality);
     if (q != 0) return q;
     final s = b.fp.sizeBytes.compareTo(a.fp.sizeBytes);

@@ -23,6 +23,9 @@ dependencies:
   tflite_flutter: ^0.11.0
   google_mlkit_text_recognition: ^0.13.1
   google_mlkit_face_detection: ^0.11.1
+  google_mlkit_barcode_scanning: ^0.12.1
+  # Power-aware scanning
+  battery_plus: ^6.0.3
   # Privacy vault
   flutter_secure_storage: ^9.2.2
   local_auth: ^2.3.0
