@@ -1,12 +1,15 @@
 # Smart Media Purge and Storage Optimizer (Flutter)
 
-Android app with three on-device modules. No network permission is declared and no
+Android app with six on-device modules. No network permission is declared and no
 data leaves the phone.
 
 | Module | Where | How |
 |---|---|---|
 | Visual Duplicate Detection | `lib/features/duplicates` | MobileNet-style TFLite embeddings + 64-bit dHash pre-filter, SHA-256 for byte-identical files, quality scorer (resolution + bytes/pixel) picks the keeper |
 | OCR Document Parsing | `lib/features/ocr` | ML Kit on-device text recognition, keyword classifier (receipt/bill/ID) + handwriting heuristic, regex/Luhn sensitive-data detector, SQLite FTS4 offline search, tax-ready folder export |
+| Blur Quality Filter | `lib/core/utils/blur_detector.dart`, `lib/features/duplicates`, `lib/features/settings` | Laplacian-variance sharpness score plus an axis-energy ratio that flags camera-shake (motion) blur. Near-duplicate series are ranked sharpest-first so the keeper is the sharpest shot; blurry photos get a BLURRY / MOTION badge. Thresholds live in a settings screen behind the biometric/passcode gate (passcode hash in Keystore-backed secure storage) |
+| Screenshot Junk Classifier | `lib/core/index`, `lib/features/screenshots` | `MediaIndexer` inventories images and videos into a local SQLite `media_index` table (only new/changed files are re-read) and records a storage snapshot per scan to show growth since the last scan. Screenshots go through ML Kit OCR + QR detection to flag old payment/order/OTP confirmations and temporary QR codes; screen recordings above a size limit and videos in cache/temp folders are flagged too |
+| Exact Copies + Power Management | `lib/features/exact_duplicates`, `lib/core/power` | SHA-256 (streamed, only for files sharing a byte size) across photos and videos; the oldest copy is kept. `PowerPolicy` throttles background work below a battery threshold (stops at 5%) and sizes hashing batches from memory headroom |
 | Face Clustering | `lib/features/faces` | ML Kit face detection + MobileFaceNet TFLite embeddings, incremental cosine clustering, hide / passcode-lock via PBKDF2 hash in Keystore-backed secure storage + biometrics |
 
 ## 1. Create the Flutter shell and drop this code in
@@ -63,6 +66,28 @@ shows a "model missing" banner.
 flutter run --release     # release = no debug INTERNET permission, realistic speed
 flutter test              # unit tests for hashing, parsers, detector, clusterer
 ```
+
+## New modules: behaviour and settings
+
+Settings (open the gear icon on the home screen; needs biometric or passcode):
+
+| Setting | Default | Effect |
+|---|---|---|
+| Blur threshold | 80 | Laplacian variance below this counts as blurry |
+| Throttle below battery | 20% | Below this (and not charging) scans pause 300 ms between items; at 5% or lower they stop |
+| Big screen recording | 100 MB | Screen recordings at or above this size are flagged as junk |
+| Memory budget | 300 MB | Batch size scales from 32 down to 1 as process memory nears this |
+
+Notes:
+
+* Schema is SQLite v2 (adds `media_index`, `storage_snapshots`, `settings`, and `sharpness`/`motion` columns). Existing v1 databases migrate automatically.
+* Junk categories: confirmations, QR codes, screen recordings, temp clips. Deleting uses the system confirmation sheet.
+* Add `READ_MEDIA_VIDEO` to the manifest permissions; the new modules scan videos.
+* Blur scoring runs on the 256 px thumbnail, so scores are comparable between photos but are heuristics, not ground truth.
+* Screenshot detection uses file name / folder (`Screenshots`), so unusual OEM folders may be missed. OCR keyword rules are English only.
+* Temp-clip detection is path based (`cache`, `tmp`, `.trashed`, ...).
+* Windows note: if the project and the pub cache are on different drives, `android/gradle.properties` needs `kotlin.incremental=false` (already set).
+* The tests for these modules are in `test/modules_test.dart`.
 
 ## Design notes and known limits
 
